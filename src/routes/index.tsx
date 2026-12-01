@@ -26,6 +26,7 @@ import {
   FileSpreadsheet,
   FileText,
   MapPin,
+  ClipboardList,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { useQuery } from "@tanstack/react-query";
@@ -34,6 +35,7 @@ import { VoiceSearchButton } from "@/components/VoiceSearchButton";
 import { VoiceOrderAssistantModal } from "@/components/VoiceOrderAssistantModal";
 import { CotizadorModal } from "@/components/CotizadorModal";
 import { QuotationsView } from "@/components/QuotationsView";
+import { TruccoSolicitudEmbed } from "@/components/TruccoSolicitudEmbed";
 import { useQuotations, useHydrateQuotations } from "@/lib/quotationsStore";
 
 
@@ -140,7 +142,8 @@ function Index() {
   }, []);
 
 
-  const [activeTab, setActiveTab] = useState<"catalogo" | "cotizaciones" | "historial">("catalogo");
+  const [activeTab, setActiveTab] = useState<"catalogo" | "cotizaciones" | "historial" | "solicitudes">("catalogo");
+  const [hasOpenedSolicitudes, setHasOpenedSolicitudes] = useState(false);
   useHydrateOrder();
   useHydrateQuotations();
   const order = useOrder();
@@ -558,6 +561,20 @@ function Index() {
             <History className="h-4 w-4" />
             Historial de Pedidos
           </button>
+          <button
+            onClick={() => {
+              setHasOpenedSolicitudes(true);
+              setActiveTab("solicitudes");
+            }}
+            className={`pb-2.5 px-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTab === "solicitudes"
+                ? "border-accent text-accent"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <ClipboardList className="h-4 w-4" />
+            Solicitudes Marketing
+          </button>
         </div>
 
 
@@ -734,6 +751,12 @@ function Index() {
 
         {activeTab === "historial" && (
           <OrderHistory onOrderDeleted={reloadInventory} voiceEnabled={voiceSearchEnabled} />
+        )}
+
+        {hasOpenedSolicitudes && (
+          <div className={activeTab === "solicitudes" ? "block" : "hidden"}>
+            <TruccoSolicitudEmbed />
+          </div>
         )}
       </main>
 

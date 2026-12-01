@@ -1,4 +1,4 @@
-const CACHE_NAME = 'truccos-cache-v13';
+const CACHE_NAME = 'truccos-cache-v14';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
