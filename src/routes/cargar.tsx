@@ -375,50 +375,53 @@ function Cargar() {
   const downloadTemplateCsv = () => {
     const headers = [
       "Referencia",
+      "Bodega",
       "Descripción",
       "Talla - Lote",
       "Color",
       "Saldo",
       "Talla",
       "CodColor",
+      "UBICACIONES",
       "SKU",
       "PVM UNIT",
       "PVP UNIT",
-      "Precio USD",
-      "Imagen",
-      "Bodega",
+      "PVP USD",
+      "IMG",
     ];
 
     const sampleRows = [
       [
         "REF001",
+        "PRINCIPAL 1004",
         "Pantalón Jean Vaquero",
         "02-01",
         "AZUL",
         "10",
         "02",
         "01",
+        "A1-E2",
         "SKU-REF001-AZ-02",
         "45000",
         "85000",
-        "12.50",
+        "25.00",
         "https://images.unsplash.com/photo-1542272604-787c3835535d?q=80&w=1000",
-        "PRINCIPAL 1004",
       ],
       [
         "REF001",
+        "PRINCIPAL 1004",
         "Pantalón Jean Vaquero",
         "04-01",
         "AZUL",
         "5",
         "04",
         "01",
+        "A1-E2",
         "SKU-REF001-AZ-04",
         "45000",
         "85000",
-        "12.50",
+        "25.00",
         "https://images.unsplash.com/photo-1542272604-787c3835535d?q=80&w=1000",
-        "PRINCIPAL 1004",
       ],
     ];
 
@@ -835,7 +838,7 @@ function Cargar() {
               Configuración de TRM (Manual)
             </h3>
             <p className="text-xs text-muted-foreground mb-3 leading-relaxed">
-              Configura el valor de la TRM para calcular automáticamente el precio en dólares de cada artículo.
+              Configura el valor de la TRM para calcular automáticamente el precio mayorista en dólares de cada artículo (el precio detal en dólares se toma de la columna <strong>PVP USD</strong> del archivo).
               <br />
               <strong className="text-accent font-semibold">Fórmula:</strong>{" "}
               <code className="bg-background/80 px-1 py-0.5 rounded text-foreground border border-border/50 text-[11px]">
@@ -1103,12 +1106,13 @@ function Cargar() {
                 "SKU",
                 "PVM UNIT",
                 "PVP UNIT",
+                "PVP USD",
                 "IMG",
               ].map((h) => (
                 <span
                   key={h}
                   className={`rounded px-2 py-1 border ${
-                    h === "UBICACIONES"
+                    h === "UBICACIONES" || h === "PVP USD"
                       ? "bg-primary/10 text-primary border-primary/30 font-bold"
                       : "bg-muted text-foreground border-border"
                   }`}
@@ -1118,7 +1122,7 @@ function Cargar() {
               ))}
             </div>
             <p className="text-[11px] text-muted-foreground/80 mt-3">
-              💡 La nueva columna <strong>UBICACIONES</strong> permite registrar y consultar en tiempo real la ubicación física de cada prenda en la bodega principal y en las diferentes tiendas.
+              💡 La columna <strong>UBICACIONES</strong> permite registrar la ubicación física de cada prenda y la columna <strong>PVP USD</strong> carga directamente el precio detal en dólares desde el documento.
             </p>
           </div>
         </div>

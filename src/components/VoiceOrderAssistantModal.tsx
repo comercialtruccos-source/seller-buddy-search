@@ -119,6 +119,7 @@ export const VoiceOrderAssistantModal: React.FC<VoiceOrderAssistantModalProps> =
               codColor: item.codColor,
               pvm: item.pvm || 0,
               pvp: item.pvp || 0,
+              pvpUsd: item.pvpUsd || 0,
               precioUsd: item.precioUsd || 0,
               saldo: item.saldo,
             },

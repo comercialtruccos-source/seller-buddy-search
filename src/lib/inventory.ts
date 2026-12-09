@@ -11,7 +11,8 @@ export interface InventoryRow {
   sku: string;
   pvm: number; // precio mayorista (PVM UNIT)
   pvp: number; // precio detal (PVP UNIT)
-  precioUsd: number; // precio en dólares (USD)
+  pvpUsd?: number; // precio detal en dólares (PVP USD)
+  precioUsd: number; // precio mayorista en dólares (USD)
   imageUrl?: string;
   bodega?: string;
   ubicaciones?: string; // Ubicación en bodega principal o tiendas (UBICACIONES)
@@ -27,6 +28,7 @@ export interface ReferenceGroup {
   descripcion: string;
   pvm: number;
   pvp: number;
+  pvpUsd?: number;
   precioUsd: number;
   totalSaldo: number;
   saldosPorBodega: Record<string, number>;
@@ -176,8 +178,8 @@ export function extractTallaFromContext({
   // 1. Try from tallaLote
   if (tallaLote) {
     let cleanLote = String(tallaLote).trim();
-    if (cleanLote.includes("[UBIC]")) {
-      cleanLote = cleanLote.split("[UBIC]")[0].trim();
+    if (cleanLote.includes("[UBIC]") || /\[PVPUSD\]/i.test(cleanLote)) {
+      cleanLote = cleanLote.split(/\[UBIC\]|\[PVPUSD\]/i)[0].trim();
     }
     const parts = cleanLote.split(/[-_\s/]+/);
     const candidate = parts[0]?.trim();
@@ -250,9 +252,9 @@ function parseLine(line: string, separator: string = ","): string[] {
 /** Robust number parsing supporting both Spanish (dots/commas thousands) and standard numbers. */
 function toNumber(value: string): number {
   if (!value) return 0;
-  
-  // Clean spaces, dollar signs
-  let cleaned = value.trim().replace(/[\$\s]/g, "");
+
+  // Clean spaces, currency labels and dollar signs
+  let cleaned = value.trim().replace(/(?:US\$|USD|COP|\$|\s)/gi, "");
   
   // Check if it's formatted in Spanish (e.g., 98.651,00 or 98.651)
   if (cleaned.includes(",") && cleaned.includes(".")) {
@@ -330,7 +332,7 @@ export async function readUploadedFileText(file: File): Promise<string> {
 
 /**
  * Parse the inventory CSV. Expected headers:
- * Referencia, Descripción, Talla - Lote, Color, Saldo, Talla, CodColor, SKU, PVM UNIT, PVP UNIT
+ * Referencia, Bodega, Descripción, Talla - Lote, Color, Saldo, Talla, CodColor, UBICACIONES, SKU, PVM UNIT, PVP UNIT, PVP USD, IMG
  */
 function isValidImageUrl(url: string | undefined): boolean {
   if (!url) return false;
@@ -404,20 +406,42 @@ export function parseInventoryCsv(text: string, trm?: number): InventoryRow[] {
   }
 
   const firstLineCols = parseLine(headerLine, separator);
-  let headers = firstLineCols.map((h) => normalizeText(h));
-  
+  const headers = firstLineCols.map((h) => normalizeText(h).replace(/\s+/g, " "));
+
   const isHeaderRow = headerLineIndex !== -1;
   const dataLines = isHeaderRow ? lines.slice(headerLineIndex + 1) : lines;
   const colCount = firstLineCols.length;
 
-  const photoIdx = isHeaderRow ? headers.findIndex((h) => h.includes("foto") || h.includes("imagen") || h.includes("image") || h === "img") : (colCount >= 12 ? 11 : 10);
-  const usdIdx = isHeaderRow ? headers.findIndex((h) => h.includes("usd") || h.includes("dolar") || h.includes("dol")) : -1;
+  const isUsdHeader = (h: string) =>
+    h.includes("usd") || h.includes("dolar") || h.includes("dol");
+  const isDetalHeader = (h: string) =>
+    h.includes("pvp") || h.includes("detal") || h.includes("minorista");
+
+  let photoIdx = isHeaderRow
+    ? headers.findIndex(
+        (h) => h.includes("foto") || h.includes("imagen") || h.includes("image") || h === "img"
+      )
+    : -1;
+  let iPvpUsd = isHeaderRow
+    ? headers.findIndex(
+        (h) =>
+          h === "pvp usd" ||
+          h === "pvp_usd" ||
+          h === "pvp-usd" ||
+          (isDetalHeader(h) && isUsdHeader(h))
+      )
+    : -1;
+  const usdIdx = isHeaderRow
+    ? headers.findIndex((h) => isUsdHeader(h) && !isDetalHeader(h))
+    : -1;
 
   // Dynamic index detection with normalized matchers
   const getIdx = (matchers: string[], exact = false) => {
     if (isHeaderRow) {
-      const normMatchers = matchers.map(m => normalizeText(m));
-      return headers.findIndex(h => normMatchers.some(m => exact ? h === m : h.includes(m)));
+      const normMatchers = matchers.map((m) => normalizeText(m).replace(/\s+/g, " "));
+      return headers.findIndex((h) =>
+        normMatchers.some((m) => (exact ? h === m : h.includes(m)))
+      );
     }
     return -1; // If no headers, rely on layout-based fallbacks below
   };
@@ -446,61 +470,97 @@ export function parseInventoryCsv(text: string, trm?: number): InventoryRow[] {
   let iSaldo = getIdx(["saldo", "cantidad"]);
   let iTalla = getIdx(["talla"], true);
   let iCodColor = getIdx(["codcolor", "cod_color"]);
-  let iUbicaciones = getIdx(["ubicaciones", "ubicacion", "ubic", "localizacion", "pasillo", "estante"]);
+  let iUbicaciones = getIdx([
+    "ubicaciones",
+    "ubicacion",
+    "ubic",
+    "localizacion",
+    "pasillo",
+    "estante",
+  ]);
   let iSku = getIdx(["sku"], true);
-  let iPvm = getIdx(["pvm"]);
-  let iPvp = getIdx(["pvp"]);
+  let iPvm = isHeaderRow
+    ? headers.findIndex((h) => h.includes("pvm") && !isUsdHeader(h))
+    : -1;
+  let iPvp = isHeaderRow
+    ? headers.findIndex((h) => h.includes("pvp") && !isUsdHeader(h))
+    : -1;
 
-  // Fallbacks for data without headers (or if exact column names weren't found)
-  // Check format:
-  // - 13 columns format with UBICACIONES: Referencia, Bodega, Descripción, Talla-Lote, Color, Saldo, Talla, CodColor, UBICACIONES, SKU, PVM, PVP, IMG
-  // - 12 columns format with Bodega: Referencia, Bodega, Descripción, Talla-Lote, Color, Saldo, Talla, CodColor, SKU, PVM, PVP, IMG
-  // - 10-11 columns format without Bodega
-  const is13ColFormat = colCount >= 13 || iUbicaciones !== -1;
-  const is12ColFormat = !is13ColFormat && (colCount >= 12 || 
-    (firstLineCols[1] && (firstLineCols[1].toUpperCase().includes("PRINCIPAL") || firstLineCols[1].toUpperCase().includes("VENTA"))));
+  // Fallbacks for data without headers
+  // Supported layouts:
+  // - 14 columns: Referencia, Bodega, Descripción, Talla-Lote, Color, Saldo, Talla, CodColor, UBICACIONES, SKU, PVM UNIT, PVP UNIT, PVP USD, IMG
+  // - 13 columns: Referencia, Bodega, Descripción, Talla-Lote, Color, Saldo, Talla, CodColor, UBICACIONES, SKU, PVM UNIT, PVP UNIT, IMG
+  // - 12 columns: Referencia, Bodega, Descripción, Talla-Lote, Color, Saldo, Talla, CodColor, SKU, PVM UNIT, PVP UNIT, IMG
+  // - 10-11 columns without Bodega
+  if (!isHeaderRow) {
+    const is14ColFormat = colCount >= 14;
+    const is13ColFormat = !is14ColFormat && colCount === 13;
+    const is12ColFormat =
+      !is14ColFormat &&
+      !is13ColFormat &&
+      (colCount >= 12 ||
+        (firstLineCols[1] &&
+          (firstLineCols[1].toUpperCase().includes("PRINCIPAL") ||
+            firstLineCols[1].toUpperCase().includes("VENTA"))));
 
-  if (is13ColFormat) {
-    if (iRef === -1) iRef = 0;
-    if (iBodega === -1) iBodega = 1;
-    if (iDesc === -1) iDesc = 2;
-    if (iTallaLote === -1) iTallaLote = 3;
-    if (iColor === -1) iColor = 4;
-    if (iSaldo === -1) iSaldo = 5;
-    if (iTalla === -1) iTalla = 6;
-    if (iCodColor === -1) iCodColor = 7;
-    if (iUbicaciones === -1) iUbicaciones = 8;
-    if (iSku === -1) iSku = 9;
-    if (iPvm === -1) iPvm = 10;
-    if (iPvp === -1) iPvp = 11;
-  } else if (is12ColFormat) {
-    if (iRef === -1) iRef = 0;
-    if (iBodega === -1) iBodega = 1;
-    if (iDesc === -1) iDesc = 2;
-    if (iTallaLote === -1) iTallaLote = 3;
-    if (iColor === -1) iColor = 4;
-    if (iSaldo === -1) iSaldo = 5;
-    if (iTalla === -1) iTalla = 6;
-    if (iCodColor === -1) iCodColor = 7;
-    if (iSku === -1) iSku = 8;
-    if (iPvm === -1) iPvm = 9;
-    if (iPvp === -1) iPvp = 10;
-  } else if (iBodega === -1 && iRef === -1) {
-    // Old format without Bodega (10 or 11 columns)
-    if (iRef === -1) iRef = 0;
-    if (iDesc === -1) iDesc = 1;
-    if (iTallaLote === -1) iTallaLote = 2;
-    if (iColor === -1) iColor = 3;
-    if (iSaldo === -1) iSaldo = 4;
-    if (iTalla === -1) iTalla = 5;
-    if (iCodColor === -1) iCodColor = 6;
-    if (iSku === -1) iSku = 7;
-    if (iPvm === -1) iPvm = 8;
-    if (iPvp === -1) iPvp = 9;
-  }
-
-  // If bodega was not detected by name and the layout has at least 12 columns with ref at 0, default bodega to col 1
-  if (iBodega === -1 && iRef === 0 && colCount >= 12) {
+    if (is14ColFormat) {
+      iRef = 0;
+      iBodega = 1;
+      iDesc = 2;
+      iTallaLote = 3;
+      iColor = 4;
+      iSaldo = 5;
+      iTalla = 6;
+      iCodColor = 7;
+      iUbicaciones = 8;
+      iSku = 9;
+      iPvm = 10;
+      iPvp = 11;
+      iPvpUsd = 12;
+      photoIdx = 13;
+    } else if (is13ColFormat) {
+      iRef = 0;
+      iBodega = 1;
+      iDesc = 2;
+      iTallaLote = 3;
+      iColor = 4;
+      iSaldo = 5;
+      iTalla = 6;
+      iCodColor = 7;
+      iUbicaciones = 8;
+      iSku = 9;
+      iPvm = 10;
+      iPvp = 11;
+      photoIdx = 12;
+    } else if (is12ColFormat) {
+      iRef = 0;
+      iBodega = 1;
+      iDesc = 2;
+      iTallaLote = 3;
+      iColor = 4;
+      iSaldo = 5;
+      iTalla = 6;
+      iCodColor = 7;
+      iSku = 8;
+      iPvm = 9;
+      iPvp = 10;
+      photoIdx = 11;
+    } else {
+      // Old format without Bodega (10 or 11 columns)
+      iRef = 0;
+      iDesc = 1;
+      iTallaLote = 2;
+      iColor = 3;
+      iSaldo = 4;
+      iTalla = 5;
+      iCodColor = 6;
+      iSku = 7;
+      iPvm = 8;
+      iPvp = 9;
+      photoIdx = colCount >= 12 ? 11 : 10;
+    }
+  } else if (iBodega === -1 && iRef === 0 && iDesc !== 1 && colCount >= 12) {
+    // If bodega was not detected by name and col 1 isn't description in a 12+ col layout, default bodega to col 1
     iBodega = 1;
   }
 
@@ -508,17 +568,17 @@ export function parseInventoryCsv(text: string, trm?: number): InventoryRow[] {
 
   for (const line of dataLines) {
     const cols = parseLine(line, separator);
-    const rawRef = cols[iRef]?.trim();
+    const rawRef = iRef !== -1 ? cols[iRef]?.trim() : "";
     if (!rawRef) continue;
     // Skip if it is a repeated header row inside the data
     if (normalizeText(rawRef) === "referencia") continue;
 
     const referencia = rawRef;
-    const rawTalla = (cols[iTalla] ?? "").trim();
-    const rawTallaLote = cols[iTallaLote] ?? "";
-    const rawCodColor = (cols[iCodColor] ?? "").trim();
+    const rawTalla = (iTalla !== -1 ? (cols[iTalla] ?? "") : "").trim();
+    const rawTallaLote = iTallaLote !== -1 ? (cols[iTallaLote] ?? "") : "";
+    const rawCodColor = (iCodColor !== -1 ? (cols[iCodColor] ?? "") : "").trim();
     const codColor = /^\d+$/.test(rawCodColor) ? rawCodColor.padStart(2, "0") : rawCodColor;
-    const rawSku = (cols[iSku] ?? "").trim();
+    const rawSku = (iSku !== -1 ? (cols[iSku] ?? "") : "").trim();
 
     const talla = extractTallaFromContext({
       rawTalla,
@@ -528,16 +588,17 @@ export function parseInventoryCsv(text: string, trm?: number): InventoryRow[] {
       codColor,
     });
 
-    const pvm = toNumber(cols[iPvm]);
+    const pvm = iPvm !== -1 ? toNumber(cols[iPvm]) : 0;
+    const pvp = iPvp !== -1 ? toNumber(cols[iPvp]) : 0;
+    const pvpUsd = iPvpUsd !== -1 ? toNumber(cols[iPvpUsd]) : 0;
+
     let precioUsd = 0;
     if (trm && trm > 0) {
       precioUsd = Math.ceil((((pvm / 1.19) + 1000) / trm) * 100) / 100;
-    } else {
-      if (usdIdx !== -1 && cols[usdIdx]) {
-        precioUsd = toNumber(cols[usdIdx]);
-      } else if (cols[10] && !isValidImageUrl(cols[10])) { // fallback for backwards compatibility
-        precioUsd = toNumber(cols[10]);
-      }
+    } else if (usdIdx !== -1 && cols[usdIdx]) {
+      precioUsd = toNumber(cols[usdIdx]);
+    } else if (!isHeaderRow && colCount <= 11 && cols[10] && !isValidImageUrl(cols[10])) {
+      precioUsd = toNumber(cols[10]);
     }
 
     const rawUbicacion = iUbicaciones !== -1 && cols[iUbicaciones] ? cols[iUbicaciones].trim() : "";
@@ -567,26 +628,27 @@ export function parseInventoryCsv(text: string, trm?: number): InventoryRow[] {
 
     const row: InventoryRow = {
       referencia,
-      descripcion: cols[iDesc] ?? "",
-      tallaLote: cols[iTallaLote] ?? "",
-      color: cols[iColor] ?? "",
-      saldo: toNumber(cols[iSaldo]),
+      descripcion: iDesc !== -1 ? (cols[iDesc] ?? "") : "",
+      tallaLote: rawTallaLote,
+      color: iColor !== -1 ? (cols[iColor] ?? "") : "",
+      saldo: iSaldo !== -1 ? toNumber(cols[iSaldo]) : 0,
       talla,
       codColor,
-      sku: cols[iSku] ?? "",
+      sku: rawSku,
       pvm,
-      pvp: toNumber(cols[iPvp]),
+      pvp,
+      pvpUsd,
       precioUsd,
       bodega: cleanBodega,
       ubicaciones,
     };
 
     let rawImgUrl = "";
-    if (photoIdx !== -1 && cols[photoIdx]) {
-      rawImgUrl = cols[photoIdx];
-    } else if (cols[11] && !isHeaderRow) { // fallback
+    if (photoIdx !== -1) {
+      rawImgUrl = cols[photoIdx] ?? "";
+    } else if (!isHeaderRow && colCount < 13 && cols[11]) {
       rawImgUrl = cols[11];
-    } else if (cols[10] && isValidImageUrl(cols[10])) {
+    } else if (!isHeaderRow && colCount < 12 && cols[10] && isValidImageUrl(cols[10])) {
       rawImgUrl = cols[10];
     }
 
@@ -609,12 +671,16 @@ export function groupByReferencia(rows: InventoryRow[]): ReferenceGroup[] {
     const existing = map.get(row.referencia);
     const bodegaName = (row.bodega || "PRINCIPAL 1004").trim();
     const ubi = (row.ubicaciones || "").trim();
-    
+
     if (existing) {
-      const existingVariant = existing.variantes.find(v => v.sku === row.sku);
+      const existingVariant = existing.variantes.find((v) => v.sku === row.sku);
       if (existingVariant) {
         existingVariant.saldo += row.saldo;
-        existingVariant.saldosPorBodega[bodegaName] = (existingVariant.saldosPorBodega[bodegaName] || 0) + row.saldo;
+        existingVariant.saldosPorBodega[bodegaName] =
+          (existingVariant.saldosPorBodega[bodegaName] || 0) + row.saldo;
+        if (!existingVariant.pvpUsd && row.pvpUsd) {
+          existingVariant.pvpUsd = row.pvpUsd;
+        }
         if (ubi) {
           existingVariant.ubicacionesPorBodega[bodegaName] = ubi;
           if (!existingVariant.ubicaciones) existingVariant.ubicaciones = ubi;
@@ -627,7 +693,8 @@ export function groupByReferencia(rows: InventoryRow[]): ReferenceGroup[] {
         });
       }
       existing.totalSaldo += row.saldo;
-      existing.saldosPorBodega[bodegaName] = (existing.saldosPorBodega[bodegaName] || 0) + row.saldo;
+      existing.saldosPorBodega[bodegaName] =
+        (existing.saldosPorBodega[bodegaName] || 0) + row.saldo;
       if (ubi) {
         existing.ubicacionesPorBodega[bodegaName] = ubi;
         if (!existing.ubicacion) existing.ubicacion = ubi;
@@ -635,6 +702,7 @@ export function groupByReferencia(rows: InventoryRow[]): ReferenceGroup[] {
       // Keep the max known prices in case of inconsistencies.
       existing.pvm = existing.pvm || row.pvm;
       existing.pvp = existing.pvp || row.pvp;
+      existing.pvpUsd = existing.pvpUsd || row.pvpUsd || 0;
       existing.precioUsd = existing.precioUsd || row.precioUsd;
       if (!existing.imageUrl && row.imageUrl) {
         existing.imageUrl = row.imageUrl;
@@ -645,16 +713,19 @@ export function groupByReferencia(rows: InventoryRow[]): ReferenceGroup[] {
         descripcion: row.descripcion,
         pvm: row.pvm,
         pvp: row.pvp,
+        pvpUsd: row.pvpUsd ?? 0,
         precioUsd: row.precioUsd,
         totalSaldo: row.saldo,
         saldosPorBodega: { [bodegaName]: row.saldo },
         ubicacionesPorBodega: ubi ? { [bodegaName]: ubi } : {},
         ubicacion: ubi || undefined,
-        variantes: [{
-          ...row,
-          saldosPorBodega: { [bodegaName]: row.saldo },
-          ubicacionesPorBodega: ubi ? { [bodegaName]: ubi } : {},
-        }],
+        variantes: [
+          {
+            ...row,
+            saldosPorBodega: { [bodegaName]: row.saldo },
+            ubicacionesPorBodega: ubi ? { [bodegaName]: ubi } : {},
+          },
+        ],
         imageUrl: row.imageUrl,
       });
     }
@@ -830,6 +901,7 @@ interface InventoryDbRow {
   sku: string;
   pvm: number;
   pvp: number;
+  pvp_usd?: number | null;
   precio_usd?: number;
   image_url?: string;
   bodega?: string;
@@ -875,14 +947,24 @@ export function fixMojibake(input: string): string {
 }
 
 function fromDb(row: InventoryDbRow): InventoryRow {
-  let tallaLote = row.talla_lote || "";
+  let rawTallaLote = row.talla_lote || "";
+  let extractedPvpUsd = 0;
+  const pvpUsdMatch = rawTallaLote.match(/\[PVPUSD\]([0-9.]+)$/i);
+  if (pvpUsdMatch) {
+    extractedPvpUsd = Number(pvpUsdMatch[1]) || 0;
+    rawTallaLote = rawTallaLote.slice(0, pvpUsdMatch.index);
+  }
+
+  let tallaLote = rawTallaLote;
   let ubicaciones = (row.ubicaciones || "").trim();
 
   // Dual-layer decoding fallback: if DB column 'ubicaciones' was empty/null, extract from talla_lote encoding
-  if (!ubicaciones && tallaLote.includes("[UBIC]")) {
+  if (tallaLote.includes("[UBIC]")) {
     const parts = tallaLote.split("[UBIC]");
     tallaLote = parts[0] || "";
-    ubicaciones = (parts[1] || "").trim();
+    if (!ubicaciones) {
+      ubicaciones = (parts[1] || "").trim();
+    }
   }
 
   const talla = extractTallaFromContext({
@@ -892,6 +974,11 @@ function fromDb(row: InventoryDbRow): InventoryRow {
     referencia: row.referencia,
     codColor: row.cod_color,
   });
+
+  const pvpUsd =
+    row.pvp_usd != null && Number(row.pvp_usd) > 0
+      ? Number(row.pvp_usd)
+      : extractedPvpUsd;
 
   return {
     referencia: row.referencia,
@@ -904,6 +991,7 @@ function fromDb(row: InventoryDbRow): InventoryRow {
     sku: row.sku,
     pvm: row.pvm,
     pvp: row.pvp,
+    pvpUsd,
     precioUsd: row.precio_usd ?? 0,
     imageUrl: row.image_url ?? "",
     bodega: row.bodega ?? "PRINCIPAL 1004",
@@ -913,9 +1001,20 @@ function fromDb(row: InventoryDbRow): InventoryRow {
 
 function toDb(row: InventoryRow): InventoryDbRow {
   const ubic = (row.ubicaciones || "").trim();
-  const rawTallaLote = row.tallaLote || "";
-  // Dual-layer encoding fallback: encode in talla_lote in case remote DB lacks the 'ubicaciones' column
-  const encodedTallaLote = ubic ? `${rawTallaLote}[UBIC]${ubic}` : rawTallaLote;
+  const pvpUsd = Number(row.pvpUsd) || 0;
+  const rawTallaLote = (row.tallaLote || "")
+    .replace(/\[PVPUSD\][0-9.]+$/i, "")
+    .split("[UBIC]")[0]
+    .trim();
+
+  // Dual-layer encoding fallback: encode in talla_lote in case remote DB lacks 'ubicaciones' / 'pvp_usd' columns
+  let encodedTallaLote = rawTallaLote;
+  if (ubic) {
+    encodedTallaLote += `[UBIC]${ubic}`;
+  }
+  if (pvpUsd > 0) {
+    encodedTallaLote += `[PVPUSD]${pvpUsd}`;
+  }
 
   const talla = extractTallaFromContext({
     rawTalla: row.talla,
@@ -936,6 +1035,7 @@ function toDb(row: InventoryRow): InventoryDbRow {
     sku: row.sku,
     pvm: row.pvm,
     pvp: row.pvp,
+    pvp_usd: pvpUsd,
     precio_usd: row.precioUsd,
     image_url: row.imageUrl ?? "",
     bodega: row.bodega ?? "PRINCIPAL 1004",
@@ -1047,23 +1147,26 @@ export async function saveInventory(rows: InventoryRow[], _disabledBodegas: stri
 
   // Insert new records in batches.
   const payload = rows.map((r) => toDb({ ...r, bodega: r.bodega || "PRINCIPAL 1004" }));
+  const stripOptionalCols = (batch: InventoryDbRow[]) =>
+    batch.map(({ ubicaciones: _u, pvp_usd: _p, ...rest }) => rest);
   const batchSize = 500;
+  let stripExtraColumns = false;
   for (let i = 0; i < payload.length; i += batchSize) {
-    const batch = payload.slice(i, i + batchSize);
-    const { error: insertError } = await supabase
-      .from("inventory")
-      .insert(batch as any);
+    const rawBatch = payload.slice(i, i + batchSize);
+    const batch = stripExtraColumns ? stripOptionalCols(rawBatch) : rawBatch;
+    const { error: insertError } = await supabase.from("inventory").insert(batch);
     if (insertError) {
-      // Graceful fallback if remote DB migration hasn't added column 'ubicaciones' yet
+      // Graceful fallback if remote DB migration hasn't added 'ubicaciones' or 'pvp_usd' yet
       if (
         insertError.message?.includes("ubicaciones") ||
-        (insertError as any).code === "PGRST204" ||
-        (insertError as any).code === "42703"
+        insertError.message?.includes("pvp_usd") ||
+        insertError.code === "PGRST204" ||
+        insertError.code === "42703"
       ) {
-        const fallbackBatch = batch.map(({ ubicaciones, ...rest }: any) => rest);
+        stripExtraColumns = true;
         const { error: retryError } = await supabase
           .from("inventory")
-          .insert(fallbackBatch as any);
+          .insert(stripOptionalCols(rawBatch));
         if (retryError) throw retryError;
       } else {
         throw insertError;

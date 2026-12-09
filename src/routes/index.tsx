@@ -1515,6 +1515,7 @@ function ReferenceCard({
             codColor: v.codColor,
             pvm: group.pvm || v.pvm || 0,
             pvp: group.pvp || v.pvp || 0,
+            pvpUsd: group.pvpUsd || v.pvpUsd || 0,
             precioUsd: group.precioUsd || v.precioUsd || 0,
             saldo: v.saldo,
             ubicacion: getWarehouseLocation(group) || v.ubicaciones || "",
@@ -1822,16 +1823,28 @@ function ReferenceCard({
 
         {/* Pricing Cards */}
         {(() => {
-          const precioDetalUsd = calcularPrecioDetalUsd(group.pvp, group.pvm, group.precioUsd);
-          const tieneUsd = !!group.precioUsd && group.precioUsd > 0;
+          const precioDetalUsd =
+            group.pvpUsd && group.pvpUsd > 0
+              ? group.pvpUsd
+              : calcularPrecioDetalUsd(group.pvp, group.pvm, group.precioUsd);
+          const tieneMayoristaUsd = !!group.precioUsd && group.precioUsd > 0;
+          const tieneDetalUsd = precioDetalUsd > 0;
+          const visibleCards =
+            2 + (tieneDetalUsd ? 1 : 0) + (tieneMayoristaUsd ? 1 : 0);
+          const gridColsClass =
+            visibleCards >= 4
+              ? "sm:grid-cols-2 lg:grid-cols-4"
+              : visibleCards === 3
+                ? "sm:grid-cols-3"
+                : "sm:grid-cols-2";
           return (
-            <div className={`px-5 pb-4 grid grid-cols-1 ${tieneUsd ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-2"} gap-3`}>
+            <div className={`px-5 pb-4 grid grid-cols-1 ${gridColsClass} gap-3`}>
               {/* Izquierda: precios detal */}
               <PriceBlock
                 label="Precio Detal (PVP)"
                 value={formatCurrency(group.pvp)}
               />
-              {tieneUsd && precioDetalUsd > 0 && (
+              {tieneDetalUsd && (
                 <PriceBlock
                   label="Precio Detal Dólares (USD)"
                   value={formatUsd(precioDetalUsd)}
@@ -1845,7 +1858,7 @@ function ReferenceCard({
                 badge="Mayorista"
                 highlight
               />
-              {tieneUsd && (
+              {tieneMayoristaUsd && (
                 <PriceBlock
                   label="Precio Mayorista Dólares (USD)"
                   value={formatUsd(group.precioUsd!)}
@@ -1955,6 +1968,7 @@ function ReferenceCard({
                               codColor: v.codColor,
                               pvm: group.pvm || v.pvm || 0,
                               pvp: group.pvp || v.pvp || 0,
+                              pvpUsd: group.pvpUsd || v.pvpUsd || 0,
                               precioUsd: group.precioUsd || v.precioUsd || 0,
                               saldo: v.saldo,
                               ubicacion: getWarehouseLocation(group) || v.ubicaciones || "",

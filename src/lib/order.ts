@@ -13,6 +13,7 @@ export interface OrderItem {
   codColor: string;
   pvm: number;
   pvp?: number;
+  pvpUsd?: number;
   precioUsd?: number;
   saldo: number;
   cantidad: number;
@@ -88,6 +89,7 @@ export function addOrderItem(
       ...items[idx],
       pvm: item.pvm || items[idx].pvm,
       pvp: item.pvp ?? items[idx].pvp,
+      pvpUsd: item.pvpUsd ?? items[idx].pvpUsd,
       precioUsd: item.precioUsd ?? items[idx].precioUsd,
       ubicacion: item.ubicacion || items[idx].ubicacion,
       cantidad: nextQty,

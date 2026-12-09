@@ -217,6 +217,7 @@ export type Database = {
           precio_usd: number | null
           pvm: number
           pvp: number
+          pvp_usd: number | null
           referencia: string
           saldo: number
           sku: string
@@ -234,6 +235,7 @@ export type Database = {
           precio_usd?: number | null
           pvm?: number
           pvp?: number
+          pvp_usd?: number | null
           referencia: string
           saldo?: number
           sku?: string
@@ -251,6 +253,7 @@ export type Database = {
           precio_usd?: number | null
           pvm?: number
           pvp?: number
+          pvp_usd?: number | null
           referencia?: string
           saldo?: number
           sku?: string
