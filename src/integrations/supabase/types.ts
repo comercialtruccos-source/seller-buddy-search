@@ -333,6 +333,24 @@ export type Database = {
         }
         Relationships: []
       }
+      production_buffers: {
+        Row: {
+          buffer_size: number
+          referencia: string
+          updated_at: string
+        }
+        Insert: {
+          buffer_size?: number
+          referencia: string
+          updated_at?: string
+        }
+        Update: {
+          buffer_size?: number
+          referencia?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       cargas_cartera_mora: {
