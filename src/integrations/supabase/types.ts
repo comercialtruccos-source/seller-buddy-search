@@ -14,6 +14,144 @@ export type Database = {
   }
   public: {
     Tables: {
+      crm_ajustes: {
+        Row: {
+          datos: Json
+          id: number
+          updated_at: string
+        }
+        Insert: {
+          datos?: Json
+          id?: number
+          updated_at?: string
+        }
+        Update: {
+          datos?: Json
+          id?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      crm_busquedas: {
+        Row: {
+          agregados: number
+          busqueda: string
+          call_id: string | null
+          costo_usd: number
+          created_at: string
+          encontrados: number
+          id: string
+          repetidos: number
+          servido_por: string | null
+        }
+        Insert: {
+          agregados?: number
+          busqueda: string
+          call_id?: string | null
+          costo_usd?: number
+          created_at?: string
+          encontrados?: number
+          id?: string
+          repetidos?: number
+          servido_por?: string | null
+        }
+        Update: {
+          agregados?: number
+          busqueda?: string
+          call_id?: string | null
+          costo_usd?: number
+          created_at?: string
+          encontrados?: number
+          id?: string
+          repetidos?: number
+          servido_por?: string | null
+        }
+        Relationships: []
+      }
+      crm_leads: {
+        Row: {
+          busqueda: string | null
+          categoria: string | null
+          cerrado_at: string | null
+          ciudad: string | null
+          contactado_at: string | null
+          created_at: string
+          direccion: string | null
+          email: string | null
+          etapa: string
+          id: string
+          maps: string | null
+          nombre: string
+          notas: string
+          pais: string | null
+          place_id: string | null
+          prioridad: number
+          rating: number | null
+          resenas: number | null
+          seguimiento_at: string | null
+          telefono: string | null
+          tipo_tel: string | null
+          updated_at: string
+          venta: number | null
+          wa: string | null
+          web: string | null
+        }
+        Insert: {
+          busqueda?: string | null
+          categoria?: string | null
+          cerrado_at?: string | null
+          ciudad?: string | null
+          contactado_at?: string | null
+          created_at?: string
+          direccion?: string | null
+          email?: string | null
+          etapa?: string
+          id?: string
+          maps?: string | null
+          nombre: string
+          notas?: string
+          pais?: string | null
+          place_id?: string | null
+          prioridad?: number
+          rating?: number | null
+          resenas?: number | null
+          seguimiento_at?: string | null
+          telefono?: string | null
+          tipo_tel?: string | null
+          updated_at?: string
+          venta?: number | null
+          wa?: string | null
+          web?: string | null
+        }
+        Update: {
+          busqueda?: string | null
+          categoria?: string | null
+          cerrado_at?: string | null
+          ciudad?: string | null
+          contactado_at?: string | null
+          created_at?: string
+          direccion?: string | null
+          email?: string | null
+          etapa?: string
+          id?: string
+          maps?: string | null
+          nombre?: string
+          notas?: string
+          pais?: string | null
+          place_id?: string | null
+          prioridad?: number
+          rating?: number | null
+          resenas?: number | null
+          seguimiento_at?: string | null
+          telefono?: string | null
+          tipo_tel?: string | null
+          updated_at?: string
+          venta?: number | null
+          wa?: string | null
+          web?: string | null
+        }
+        Relationships: []
+      }
       api_keys: {
         Row: {
           created_at: string

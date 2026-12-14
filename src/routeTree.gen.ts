@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AnaliticasRouteImport } from './routes/analiticas'
 import { Route as CargarRouteImport } from './routes/cargar'
+import { Route as CrmRouteImport } from './routes/crm'
 import { Route as MetricasRouteImport } from './routes/metricas'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const CargarRoute = CargarRouteImport.update({
   path: '/cargar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CrmRoute = CrmRouteImport.update({
+  id: '/crm',
+  path: '/crm',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MetricasRoute = MetricasRouteImport.update({
   id: '/metricas',
   path: '/metricas',
@@ -39,12 +45,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/analiticas': typeof AnaliticasRoute
   '/cargar': typeof CargarRoute
+  '/crm': typeof CrmRoute
   '/metricas': typeof MetricasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/analiticas': typeof AnaliticasRoute
   '/cargar': typeof CargarRoute
+  '/crm': typeof CrmRoute
   '/metricas': typeof MetricasRoute
 }
 export interface FileRoutesById {
@@ -52,20 +60,22 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/analiticas': typeof AnaliticasRoute
   '/cargar': typeof CargarRoute
+  '/crm': typeof CrmRoute
   '/metricas': typeof MetricasRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/analiticas' | '/cargar' | '/metricas'
+  fullPaths: '/' | '/analiticas' | '/cargar' | '/crm' | '/metricas'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/analiticas' | '/cargar' | '/metricas'
-  id: '__root__' | '/' | '/analiticas' | '/cargar' | '/metricas'
+  to: '/' | '/analiticas' | '/cargar' | '/crm' | '/metricas'
+  id: '__root__' | '/' | '/analiticas' | '/cargar' | '/crm' | '/metricas'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AnaliticasRoute: typeof AnaliticasRoute
   CargarRoute: typeof CargarRoute
+  CrmRoute: typeof CrmRoute
   MetricasRoute: typeof MetricasRoute
 }
 
@@ -92,6 +102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CargarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/crm': {
+      id: '/crm'
+      path: '/crm'
+      fullPath: '/crm'
+      preLoaderRoute: typeof CrmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/metricas': {
       id: '/metricas'
       path: '/metricas'
@@ -106,6 +123,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AnaliticasRoute: AnaliticasRoute,
   CargarRoute: CargarRoute,
+  CrmRoute: CrmRoute,
   MetricasRoute: MetricasRoute,
 }
 export const routeTree = rootRouteImport
