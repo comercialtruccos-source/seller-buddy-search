@@ -51,6 +51,7 @@ import {
   type EtapaId,
   type Lead,
 } from "@/lib/crm/leads";
+import { esClienteObjetivo } from "@/lib/crm/perfil";
 import {
   REDES_SOCIALES,
   buscarCorreoWebFn,
@@ -103,7 +104,12 @@ const colorPrio = (p: number) => (p >= 70 ? "#0f9d6e" : p >= 45 ? "#c27c0e" : "#
 function CrmPage() {
   const [todosLeads, setLeads] = useState<Lead[]>([]);
   // Solo se muestran los leads que tienen sitio web registrado.
-  const leads = useMemo(() => todosLeads.filter((l) => !!l.web?.trim()), [todosLeads]);
+  // Solo se muestran emprendimientos que pueden ser clientes mayoristas (sin grandes marcas,
+  // cadenas, centros comerciales ni fábricas) y que tienen sitio web registrado.
+  const leads = useMemo(
+    () => todosLeads.filter((l) => !!l.web?.trim() && esClienteObjetivo(l)),
+    [todosLeads],
+  );
   const [busquedas, setBusquedas] = useState<Busqueda[]>([]);
   const [aj, setAj] = useState<Ajustes>(AJUSTES_BASE);
   const [treg, setTreg] = useState<EstadoTreg | null>(null);
@@ -396,8 +402,9 @@ function CrmPage() {
               Leads <span className="text-base font-semibold text-muted-foreground">{leads.length}</span>
             </h2>
             <p className="text-sm text-muted-foreground">
-              Busca negocios en Google Maps y entran solos al CRM, sin repetidos. Solo se muestran los que tienen sitio web
-              {todosLeads.length > leads.length ? ` (${todosLeads.length - leads.length} sin web ocultos)` : ""}.
+              Busca negocios en Google Maps y entran solos al CRM, sin repetidos. Solo se muestran emprendimientos con sitio web que pueden
+              comprarte al por mayor; las grandes marcas, cadenas y centros comerciales quedan fuera
+              {todosLeads.length > leads.length ? ` (${todosLeads.length - leads.length} ocultos)` : ""}.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -677,11 +684,12 @@ function CrmPage() {
           setDesde(r.busqueda);
           setOrdenK("prioridad");
           setOrdenDir(-1);
+          const fuera = r.excluidos?.length ? ` · ${r.excluidos.length} descartados por ser grandes marcas, cadenas o centros comerciales` : "";
           if (suma.agregados)
             toast.success(
-              `Entraron ${suma.agregados} leads nuevos de «${r.busqueda}»${suma.repetidos ? ` · ${suma.repetidos} ya estaban` : ""} · costó ${usd(r.costoUsd)}`,
+              `Entraron ${suma.agregados} leads nuevos de «${r.busqueda}»${suma.repetidos ? ` · ${suma.repetidos} ya estaban` : ""}${fuera} · costó ${usd(r.costoUsd)}`,
             );
-          else toast.info(`No hubo leads nuevos en «${r.busqueda}»${suma.repetidos ? ` (los ${suma.repetidos} ya estaban)` : ""}. Prueba otra zona.`);
+          else toast.info(`No hubo leads nuevos en «${r.busqueda}»${suma.repetidos ? ` (los ${suma.repetidos} ya estaban)` : ""}${fuera}. Prueba otra zona.`);
         }}
       />
 
@@ -1242,7 +1250,7 @@ function BuscarDialog({
             </div>
           )}
           <Campo label="¿Qué tipo de negocio?">
-            <input required value={rubro} onChange={(e) => setRubro(e.target.value)} placeholder="Ej. tiendas de ropa, boutiques, almacenes de jeans" className={inputCls} />
+            <input required value={rubro} onChange={(e) => setRubro(e.target.value)} placeholder="Ej. boutiques multimarca, tiendas de ropa multimarca, almacenes de jeans" className={inputCls} />
           </Campo>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Campo label="¿Dónde?">

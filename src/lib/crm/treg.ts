@@ -4,6 +4,7 @@
 // en esa otra cuenta). El token nunca llega al navegador ni vive en el código.
 import { createServerFn } from "@tanstack/react-start";
 import { analizarTelefono, paisPorIso } from "./paises";
+import { motivoExclusion } from "./perfil";
 
 const TREG_BASE = "https://treg.to";
 /** Tope de gasto por llamada (USD). treg rechaza sin cobrar si la llamada costaría más. */
@@ -214,13 +215,20 @@ export const buscarEnMapsFn = createServerFn({ method: "POST" })
     if (!r.ok) throw new Error(await errorDeTreg(r));
     const res = (await r.json()) as Record<string, any>;
     const places: Record<string, any>[] = res?.output?.places || [];
-    const leads = places
+    const todos = places
       .map((p) => aLead(p, { pais: P.iso, busqueda, rubro }))
       .filter((l) => l.nombre);
+    // Solo entran emprendimientos que pueden ser clientes mayoristas: fuera grandes
+    // marcas, cadenas, centros comerciales y fábricas.
+    const excluidos = todos
+      .map((l) => ({ nombre: l.nombre, motivo: motivoExclusion(l) }))
+      .filter((x): x is { nombre: string; motivo: string } => !!x.motivo);
+    const leads = todos.filter((l) => !motivoExclusion(l));
     const costoMicro = Number(r.headers.get("X-Treg-Cost-Micro") ?? res?._treg?.charged_micro ?? 0);
     return {
       busqueda,
       leads,
+      excluidos,
       costoUsd: (isNaN(costoMicro) ? 0 : costoMicro) / 1e6,
       servidoPor: r.headers.get("X-Treg-Served-By") || res?._treg?.served_by || null,
       callId: r.headers.get("X-Treg-Call-Id") || null,

@@ -3,6 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import type { LeadEncontrado } from "./treg";
+import { esRevendedor } from "./perfil";
 
 type LeadDb = Database["public"]["Tables"]["crm_leads"]["Row"];
 type LeadDbInsert = Database["public"]["Tables"]["crm_leads"]["Insert"];
@@ -106,7 +107,16 @@ function fromDb(r: LeadDb): Lead {
     etapa: (r.etapa as EtapaId) || "nuevo",
     notas: r.notas || "",
     venta: r.venta != null ? Number(r.venta) : null,
-    prioridad: r.prioridad || 0,
+    prioridad: prioridad({
+      tipoTel: r.tipo_tel,
+      telefono: r.telefono,
+      resenas: r.resenas,
+      rating: r.rating != null ? Number(r.rating) : null,
+      web: r.web,
+      email: r.email,
+      nombre: r.nombre,
+      categoria: r.categoria,
+    }),
     creado: ms(r.created_at) ?? Date.now(),
     contactado: ms(r.contactado_at),
     seguimiento: ms(r.seguimiento_at),
@@ -116,17 +126,25 @@ function fromDb(r: LeadDb): Lead {
 }
 
 // Prioridad automática: qué tan fácil es contactarlo y qué tan activo está el negocio.
-export function prioridad(l: Pick<Lead, "tipoTel" | "telefono" | "resenas" | "rating" | "web" | "email">): number {
+export function prioridad(
+  l: Pick<Lead, "tipoTel" | "telefono" | "resenas" | "rating" | "web" | "email"> &
+    Partial<Pick<Lead, "nombre" | "categoria">>,
+): number {
   let p = 0;
-  if (l.tipoTel === "movil") p += 45;
-  else if (l.tipoTel === "?") p += 30;
-  else if (l.telefono) p += 15;
+  if (l.tipoTel === "movil") p += 40;
+  else if (l.tipoTel === "?") p += 25;
+  else if (l.telefono) p += 12;
+  // Buscamos emprendimientos activos, no negocios masivos: el punto ideal está entre
+  // 10 y 300 reseñas; con muchas más suele ser una cadena.
   const r = l.resenas || 0;
-  p += r >= 200 ? 25 : r >= 50 ? 18 : r >= 10 ? 10 : r > 0 ? 4 : 0;
+  p += r > 1000 ? 0 : r > 300 ? 8 : r >= 10 ? 15 : r > 0 ? 8 : 4;
   if ((l.rating || 0) >= 4.3) p += 10;
   else if ((l.rating || 0) >= 3.8) p += 5;
   if (l.web) p += 10;
-  if (l.email) p += 10;
+  if (l.email) p += 5;
+  // Revende marcas de otros (multimarca, boutique, bodega, mayorista): cliente ideal.
+  if (esRevendedor({ nombre: l.nombre || "", categoria: l.categoria ?? null, web: l.web, resenas: l.resenas }))
+    p += 20;
   return Math.min(100, p);
 }
 
