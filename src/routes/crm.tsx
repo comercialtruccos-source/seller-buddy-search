@@ -101,7 +101,9 @@ const iniciales = (s: string) =>
 const colorPrio = (p: number) => (p >= 70 ? "#0f9d6e" : p >= 45 ? "#c27c0e" : "#a6abb8");
 
 function CrmPage() {
-  const [leads, setLeads] = useState<Lead[]>([]);
+  const [todosLeads, setLeads] = useState<Lead[]>([]);
+  // Solo se muestran los leads que tienen sitio web registrado.
+  const leads = useMemo(() => todosLeads.filter((l) => !!l.web?.trim()), [todosLeads]);
   const [busquedas, setBusquedas] = useState<Busqueda[]>([]);
   const [aj, setAj] = useState<Ajustes>(AJUSTES_BASE);
   const [treg, setTreg] = useState<EstadoTreg | null>(null);
@@ -394,7 +396,8 @@ function CrmPage() {
               Leads <span className="text-base font-semibold text-muted-foreground">{leads.length}</span>
             </h2>
             <p className="text-sm text-muted-foreground">
-              Busca negocios en Google Maps y entran solos al CRM, sin repetidos.
+              Busca negocios en Google Maps y entran solos al CRM, sin repetidos. Solo se muestran los que tienen sitio web
+              {todosLeads.length > leads.length ? ` (${todosLeads.length - leads.length} sin web ocultos)` : ""}.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -666,7 +669,7 @@ function CrmPage() {
         paisDefecto={aj.pais}
         onBuscar={async ({ rubro, zona, pais }) => {
           const r = await buscarEnMapsFn({ data: { rubro, zona, pais, clave } });
-          const suma = await agregarLeads(leads, r.leads, r);
+          const suma = await agregarLeads(todosLeads, r.leads, r);
           if (!aj.pais) setAj(await guardarAjustes({ ...aj, pais }));
           await recargar();
           verificarTreg();
@@ -688,7 +691,7 @@ function CrmPage() {
         onAgregar={async (d) => {
           const pais = aj.pais || "co";
           const tel = analizarTelefono(d.telefono, pais);
-          const r = await agregarLeads(leads, [
+          const r = await agregarLeads(todosLeads, [
             {
               placeId: null,
               nombre: d.nombre.trim(),
